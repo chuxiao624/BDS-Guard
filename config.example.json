@@ -1,0 +1,19 @@
+{
+  "bdsPath": "C:/xxx/bedrock_server_mod.exe",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "token": "YOUR_TOKEN_HERE",
+  "auth": {
+    "username": "admin",
+    "password": "123456789"
+  },
+  "autoRestart": true,
+  "hangDetection": false,
+  "hangTimeoutSec": 300,
+  "restartDelayMs": 3000,
+  "crashLimit": {
+    "count": 5,
+    "windowMs": 300000
+  },
+  "logBufferLines": 1000
+}

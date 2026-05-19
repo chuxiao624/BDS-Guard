@@ -1,0 +1,25 @@
+{
+  "name": "bds-manager",
+  "version": "1.0.0",
+  "description": "Web UI watchdog for Minecraft Bedrock Dedicated Server",
+  "main": "src/index.js",
+  "bin": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "build": "node scripts/build.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^5.16.1",
+    "resedit": "^3.0.2"
+  },
+  "pkg": {
+    "assets": [
+      "src/public/**/*"
+    ],
+    "outputPath": "dist"
+  }
+}
