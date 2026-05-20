@@ -1,5 +1,5 @@
 {
-  "bdsPath": "C:/xxx/bedrock_server_mod.exe",
+  "bdsPath": "C:/Users/ChuXiao/Desktop/bds26.10/bedrock_server_mod.exe",
   "host": "127.0.0.1",
   "port": 8080,
   "token": "YOUR_TOKEN_HERE",
@@ -11,6 +11,12 @@
   "hangDetection": false,
   "hangTimeoutSec": 300,
   "restartDelayMs": 3000,
+  "scheduledRestart": {
+    "mode": "off",
+    "intervalMinutes": 360,
+    "dailyTime": "04:00",
+    "warnSeconds": 30
+  },
   "crashLimit": {
     "count": 5,
     "windowMs": 300000

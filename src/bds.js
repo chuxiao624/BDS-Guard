@@ -26,6 +26,10 @@ class BdsManager extends EventEmitter {
     this.pendingRestart = null;
     this.startGracePeriod = null;
     this.lineCarry = { stdout: '', stderr: '' };
+    this.scheduledTimer = null;
+    this.scheduledWarnTimer = null;
+    this.nextScheduledAt = null;
+    this.scheduledInProgress = false;
   }
 
   start() {
@@ -66,6 +70,7 @@ class BdsManager extends EventEmitter {
     this.proc.on('error', (err) => this._log('ERROR', `进程错误: ${err.message}`));
 
     if (this.config.hangDetection) this._startHangDetect();
+    this._rescheduleScheduledRestart();
 
     const graceMs = this.config.startGraceMs || 3000;
     this.startGracePeriod = setTimeout(() => {
@@ -94,6 +99,7 @@ class BdsManager extends EventEmitter {
     if (!this.proc) return;
     this.intentionalStop = true;
     this._cancelPendingRestart();
+    this._clearScheduledRestart();
     this._setState('stopping');
     this._log('INFO', '正在停止 BDS…');
     this.sendCommand('stop');
@@ -102,6 +108,7 @@ class BdsManager extends EventEmitter {
 
   async restart() {
     this._cancelPendingRestart();
+    this._clearScheduledRestart();
     if (this.proc) {
       this.intentionalStop = true;
       this._setState('restarting');
@@ -119,6 +126,9 @@ class BdsManager extends EventEmitter {
     } else if (!this.config.hangDetection) {
       this._stopHangDetect();
     }
+    if ('scheduledRestart' in patch) {
+      this._rescheduleScheduledRestart();
+    }
     this.emit('state', this.getState());
   }
 
@@ -134,6 +144,8 @@ class BdsManager extends EventEmitter {
       crashHistory: this.crashHistory.slice(0, 5),
       autoRestart: !!this.config.autoRestart,
       hangDetection: !!this.config.hangDetection,
+      scheduledRestart: this.config.scheduledRestart || { mode: 'off' },
+      nextScheduledAt: this.nextScheduledAt,
       bdsPath: this.config.bdsPath,
     };
   }
@@ -203,6 +215,7 @@ class BdsManager extends EventEmitter {
   _onExit(code, signal) {
     this._stopHangDetect();
     this._clearStartGrace();
+    this._clearScheduledRestart();
     const wasIntentional = this.intentionalStop;
     const exitedAt = Date.now();
     const proc = this.proc;
@@ -286,6 +299,93 @@ class BdsManager extends EventEmitter {
       clearInterval(this.hangTimer);
       this.hangTimer = null;
     }
+  }
+
+  _clearScheduledRestart() {
+    if (this.scheduledTimer) {
+      clearTimeout(this.scheduledTimer);
+      this.scheduledTimer = null;
+    }
+    if (this.scheduledWarnTimer) {
+      clearTimeout(this.scheduledWarnTimer);
+      this.scheduledWarnTimer = null;
+    }
+    this.nextScheduledAt = null;
+    this.scheduledInProgress = false;
+  }
+
+  _rescheduleScheduledRestart() {
+    this._clearScheduledRestart();
+    const sr = this.config.scheduledRestart;
+    if (!sr || !sr.mode || sr.mode === 'off') {
+      this.emit('state', this.getState());
+      return;
+    }
+    if (!this.proc || (this.state !== 'running' && this.state !== 'starting')) {
+      // wait until next start to schedule
+      this.emit('state', this.getState());
+      return;
+    }
+
+    let fireAt = null;
+    const now = Date.now();
+    if (sr.mode === 'interval') {
+      const minutes = Number(sr.intervalMinutes);
+      if (!Number.isFinite(minutes) || minutes <= 0) {
+        this.emit('state', this.getState());
+        return;
+      }
+      const base = this.startTime || now;
+      fireAt = base + minutes * 60000;
+      if (fireAt <= now + 1000) fireAt = now + minutes * 60000;
+    } else if (sr.mode === 'daily') {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(sr.dailyTime || ''));
+      if (!m) {
+        this.emit('state', this.getState());
+        return;
+      }
+      const hh = Math.min(23, Math.max(0, parseInt(m[1], 10)));
+      const mm = Math.min(59, Math.max(0, parseInt(m[2], 10)));
+      const d = new Date();
+      d.setHours(hh, mm, 0, 0);
+      if (d.getTime() <= now + 1000) d.setDate(d.getDate() + 1);
+      fireAt = d.getTime();
+    } else {
+      this.emit('state', this.getState());
+      return;
+    }
+
+    this.nextScheduledAt = fireAt;
+    const warnSec = Math.max(0, Number(sr.warnSeconds) || 0);
+    const delay = Math.max(0, fireAt - now);
+
+    if (warnSec > 0 && warnSec * 1000 < delay) {
+      this.scheduledWarnTimer = setTimeout(() => {
+        this.scheduledWarnTimer = null;
+        this._announceScheduledRestart(warnSec);
+      }, delay - warnSec * 1000);
+    }
+
+    this.scheduledTimer = setTimeout(() => {
+      this.scheduledTimer = null;
+      this._fireScheduledRestart();
+    }, delay);
+
+    this.emit('state', this.getState());
+  }
+
+  _announceScheduledRestart(seconds) {
+    if (!this.proc || this.state !== 'running') return;
+    this._log('WARN', `定时重启：${seconds}s 后重启`);
+    this.sendCommand(`say §e[BDS Guard] §f服务器将在 ${seconds} 秒后重启`);
+  }
+
+  _fireScheduledRestart() {
+    if (this.scheduledInProgress) return;
+    this.scheduledInProgress = true;
+    this._log('WARN', '定时重启触发');
+    // restart() will clear scheduled state and reschedule after next start
+    this.restart().catch(() => {});
   }
 
   _waitExit(timeoutMs, forceKill) {

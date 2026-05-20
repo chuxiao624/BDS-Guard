@@ -137,6 +137,36 @@ function startServer({ bds, config, configPath, publicDir }) {
     for (const k of allowed) {
       if (k in req.body) patch[k] = req.body[k];
     }
+    if ('scheduledRestart' in req.body) {
+      const sr = req.body.scheduledRestart || {};
+      const prev = config.scheduledRestart || {};
+      const mode = sr.mode === 'interval' || sr.mode === 'daily' ? sr.mode : 'off';
+      const normalized = { mode };
+
+      const rawInterval = sr.intervalMinutes != null ? Number(sr.intervalMinutes) : prev.intervalMinutes;
+      if (Number.isFinite(rawInterval) && rawInterval >= 1) {
+        normalized.intervalMinutes = Math.floor(rawInterval);
+      } else if (mode === 'interval') {
+        return res.status(400).json({ error: 'intervalMinutes 必须 ≥ 1' });
+      }
+
+      const rawDaily = sr.dailyTime != null ? String(sr.dailyTime) : prev.dailyTime;
+      if (rawDaily && /^\d{1,2}:\d{2}$/.test(rawDaily)) {
+        const [h, m] = rawDaily.split(':').map(Number);
+        if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+          normalized.dailyTime = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        } else if (mode === 'daily') {
+          return res.status(400).json({ error: 'dailyTime 超出范围' });
+        }
+      } else if (mode === 'daily') {
+        return res.status(400).json({ error: 'dailyTime 必须为 HH:MM' });
+      }
+
+      const rawWarn = sr.warnSeconds != null ? Number(sr.warnSeconds) : prev.warnSeconds;
+      normalized.warnSeconds = Number.isFinite(rawWarn) && rawWarn >= 0 ? Math.floor(rawWarn) : 0;
+
+      patch.scheduledRestart = normalized;
+    }
     bds.updateConfig(patch);
     try {
       fs.writeFileSync(configPath, JSON.stringify(config, null, 2));

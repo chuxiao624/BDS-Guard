@@ -687,6 +687,90 @@
       transform: translateX(15px)
     }
 
+    .sr-modes {
+      display: flex;
+      gap: 4px;
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 3px;
+      margin-bottom: 10px
+    }
+
+    .sr-mode {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 5px 6px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--text2);
+      cursor: pointer;
+      font-weight: 500;
+      transition: background .15s, color .15s
+    }
+
+    .sr-mode:hover {
+      color: var(--text)
+    }
+
+    .sr-mode input {
+      display: none
+    }
+
+    .sr-mode.active {
+      background: var(--surface);
+      color: var(--accent-text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .06)
+    }
+
+    .dark .sr-mode.active {
+      background: var(--accent-bg)
+    }
+
+    .sr-field {
+      margin-bottom: 8px
+    }
+
+    .sr-label {
+      display: block;
+      font-size: 11px;
+      color: var(--text3);
+      margin-bottom: 4px;
+      font-weight: 500
+    }
+
+    .sr-input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s
+    }
+
+    .sr-input:focus {
+      border-color: var(--accent)
+    }
+
+    .sr-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px
+    }
+
+    .sr-next {
+      font-size: 11px;
+      color: var(--text3);
+      font-family: var(--mono)
+    }
+
     .quick-btns {
       display: none
     }
@@ -1106,6 +1190,31 @@
           </div>
 
           <div class="panel-section">
+            <div class="panel-title"><i class="ti ti-clock-bolt"></i>定时重启</div>
+            <div class="sr-modes">
+              <label class="sr-mode"><input type="radio" name="srMode" value="off" />关闭</label>
+              <label class="sr-mode"><input type="radio" name="srMode" value="interval" />按间隔</label>
+              <label class="sr-mode"><input type="radio" name="srMode" value="daily" />每天</label>
+            </div>
+            <div class="sr-field" id="srIntervalField" style="display:none">
+              <label class="sr-label">每隔（分钟）</label>
+              <input type="number" min="1" step="1" class="sr-input" id="srInterval" />
+            </div>
+            <div class="sr-field" id="srDailyField" style="display:none">
+              <label class="sr-label">每天时间</label>
+              <input type="time" class="sr-input" id="srDaily" />
+            </div>
+            <div class="sr-field" id="srWarnField" style="display:none">
+              <label class="sr-label">提前公告（秒，0=不公告）</label>
+              <input type="number" min="0" step="1" class="sr-input" id="srWarn" />
+            </div>
+            <div class="sr-actions" id="srActions" style="display:none">
+              <button class="btn primary" style="padding:6px 12px;font-size:12px" onclick="saveScheduledRestart()"><i class="ti ti-device-floppy"></i>保存</button>
+              <span class="sr-next" id="srNext"></span>
+            </div>
+          </div>
+
+          <div class="panel-section">
             <div class="panel-title"><i class="ti ti-users"></i>在线玩家</div>
             <div class="player-list" id="playerList">
               <div class="empty">无玩家在线</div>
@@ -1228,6 +1337,77 @@
       }
     }
 
+    let srEditing = false;
+
+    function renderScheduled(sr, nextAt) {
+      sr = sr || { mode: 'off' };
+      if (!srEditing) {
+        const mode = sr.mode || 'off';
+        document.querySelectorAll('input[name="srMode"]').forEach(r => {
+          r.checked = r.value === mode;
+          r.closest('.sr-mode').classList.toggle('active', r.value === mode);
+        });
+        if (sr.intervalMinutes != null) document.getElementById('srInterval').value = sr.intervalMinutes;
+        if (sr.dailyTime) document.getElementById('srDaily').value = sr.dailyTime;
+        document.getElementById('srWarn').value = sr.warnSeconds != null ? sr.warnSeconds : 0;
+        applyScheduledVisibility(mode);
+      }
+      const nextEl = document.getElementById('srNext');
+      if (nextAt && sr.mode && sr.mode !== 'off') {
+        const d = new Date(nextAt);
+        const sameDay = d.toDateString() === new Date().toDateString();
+        const ts = sameDay
+          ? d.toLocaleTimeString('zh-CN', { hour12: false })
+          : d.toLocaleString('zh-CN', { hour12: false });
+        nextEl.textContent = '下次: ' + ts;
+      } else {
+        nextEl.textContent = '';
+      }
+    }
+
+    function applyScheduledVisibility(mode) {
+      document.getElementById('srIntervalField').style.display = mode === 'interval' ? '' : 'none';
+      document.getElementById('srDailyField').style.display = mode === 'daily' ? '' : 'none';
+      document.getElementById('srWarnField').style.display = mode === 'off' ? 'none' : '';
+      document.getElementById('srActions').style.display = mode === 'off' ? '' : '';
+    }
+
+    document.querySelectorAll('input[name="srMode"]').forEach(r => {
+      r.addEventListener('change', () => {
+        srEditing = true;
+        document.querySelectorAll('.sr-mode').forEach(el => {
+          el.classList.toggle('active', el.querySelector('input').checked);
+        });
+        applyScheduledVisibility(r.value);
+        if (r.value === 'off') saveScheduledRestart();
+      });
+    });
+    ['srInterval', 'srDaily', 'srWarn'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => { srEditing = true; });
+    });
+
+    async function saveScheduledRestart() {
+      const mode = (document.querySelector('input[name="srMode"]:checked') || {}).value || 'off';
+      const payload = { mode };
+      if (mode === 'interval') {
+        const n = parseInt(document.getElementById('srInterval').value, 10);
+        if (!n || n < 1) { toast('间隔分钟须 ≥ 1', 'error'); return; }
+        payload.intervalMinutes = n;
+      } else if (mode === 'daily') {
+        const t = document.getElementById('srDaily').value;
+        if (!/^\d{1,2}:\d{2}$/.test(t)) { toast('请填写时间 HH:MM', 'error'); return; }
+        payload.dailyTime = t;
+      }
+      payload.warnSeconds = Math.max(0, parseInt(document.getElementById('srWarn').value, 10) || 0);
+      try {
+        await api('/config', 'PATCH', { scheduledRestart: payload });
+        srEditing = false;
+        toast('定时重启已保存');
+      } catch (e) {
+        toast('保存失败: ' + e.message, 'error');
+      }
+    }
+
     const STATUS_MAP = {
       running: { cls: 'running', text: '运行中', pulse: true, infoCls: 'green' },
       stopped: { cls: 'stopped', text: '已停止', pulse: false, infoCls: 'red' },
@@ -1270,6 +1450,8 @@
 
       document.getElementById('swAutoRestart').classList.toggle('on', !!s.autoRestart);
       document.getElementById('swHang').classList.toggle('on', !!s.hangDetection);
+
+      renderScheduled(s.scheduledRestart, s.nextScheduledAt);
 
       if (s.bdsPath) document.getElementById('bdsPath').textContent = s.bdsPath;
       updateUptime();
