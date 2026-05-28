@@ -150,8 +150,6 @@ class BdsManager extends EventEmitter {
     };
   }
 
-  // ─── internals ──────────────────────────────────────────────────────────
-
   _onChunk(buf, stream) {
     this.lastOutputTime = Date.now();
     const text = this.lineCarry[stream] + buf.toString('utf8');

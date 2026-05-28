@@ -179,10 +179,23 @@ function startServer({ bds, config, configPath, publicDir }) {
   // Serve static UI
   app.use(express.static(publicDir));
 
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(publicDir, 'index.html'), (err) => {
+      if (err) next();
+    });
+  });
+
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
+    const pathOnly = (req.url || '').split('?')[0];
+    if (pathOnly !== '/ws') {
+      socket.destroy();
+      return;
+    }
     if (!authRequired() || isAuthed(req)) {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
       return;

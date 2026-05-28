@@ -11,8 +11,26 @@ async function main() {
   const iconPath = path.join(root, 'assets', 'icon.ico');
   const exePath = path.join(root, 'dist', 'bds-manager.exe');
   const distDir = path.dirname(exePath);
+  const webDist = path.join(root, 'frontend', 'dist', 'index.html');
 
   fs.mkdirSync(distDir, { recursive: true });
+
+  if (!fs.existsSync(webDist)) {
+    console.log('[build] 前端未构建，运行 vite build…');
+    const fr = spawnSync('npm', ['run', 'build'], {
+      cwd: path.join(root, 'frontend'),
+      stdio: 'inherit',
+      shell: true,
+    });
+    if (fr.status !== 0) {
+      console.error('[build] 前端构建失败 (exit ' + fr.status + ')');
+      process.exit(fr.status || 1);
+    }
+  }
+  if (!fs.existsSync(webDist)) {
+    console.error('[build] 找不到 frontend/dist/index.html，无法继续');
+    process.exit(1);
+  }
 
 
   console.log('[build] 准备 Node 模板…');

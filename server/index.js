@@ -38,7 +38,7 @@ function loadConfig() {
 
 async function main() {
   const config = loadConfig();
-  const publicDir = path.join(__dirname, 'public');
+  const publicDir = path.join(__dirname, '..', 'frontend', 'dist');
 
   const bds = new BdsManager(config);
 
